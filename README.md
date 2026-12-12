@@ -36,6 +36,8 @@ l'application iOS 6 et de l'APK Android TV est inclus dans ce dépôt.
   (4 Go par défaut).
 - Lecture HLS pour iOS 6 : les MKV et H.265 sont transcodés à la demande en
   H.264/AAC, en 480p, 720p ou 1080p.
+- Son des MKV dans le navigateur : AC3, E-AC3, DTS et TrueHD sont réencodés en
+  AAC. La vidéo H.264 est copiée sans réencodage.
 - Coupures de publicité par chaîne, avec reprise au même endroit.
 - Filtre cathodique optionnel : scanlines, vignettage et dérive des couleurs.
 - Chaîne météo WeatherStar 4000, avec écran virtuel Xvfb, Chromium et ffmpeg
@@ -176,8 +178,14 @@ Téléversez un fichier vidéo dans l'onglet Médias. La durée est lue dans le
 fichier, avec ffmpeg pour les conteneurs non MP4. Le flux direct utilise les
 requêtes HTTP Range pour permettre la reprise et le déplacement.
 
-Les formats non lisibles par le navigateur, comme MKV ou H.265, sont destinés au
-flux HLS iOS et à VLC, qui les convertissent en H.264/AAC.
+Le récepteur web lit directement les MP4, MOV et WebM lisibles. Pour les MKV,
+AVI, TS et les fichiers dont la piste audio est en AC3, E-AC3, DTS ou TrueHD, il
+passe par `/api/play/<id>`. Le serveur renvoie un MP4 fragmenté : la vidéo H.264
+est copiée telle quelle et le son est réencodé en AAC stéréo. Le codec est lu à
+l'import, puis les anciens fichiers téléversés sont analysés au démarrage du
+serveur. Les éléments Jellyfin reçoivent leurs codecs lors de l'import.
+
+L'application iOS et VLC utilisent le flux HLS ou le transcodage H.264/AAC.
 
 ### Coupures de publicité
 
@@ -244,6 +252,12 @@ Les chaînes TV passent par :
 Le serveur transcode les MKV et H.265 en H.264 Main, en 480p, 720p ou 1080p,
 avec AAC et des segments de 2 secondes. Ce format est compatible avec iOS 6.
 
+Pour ces fichiers, le récepteur web n'utilise pas HLS : il reçoit un MP4
+fragmenté de `/api/play/<media-id>?offset=0&quality=720p`. Le conteneur et le
+son AC3, E-AC3 ou DTS sont ainsi lus par Chrome, Firefox et Edge. Si la copie
+vidéo échoue, le récepteur redemande une fois le flux avec `video=transcode`.
+Les MP4, MOV et WebM lisibles restent en lecture directe.
+
 Le récepteur web, sur le réseau local, lit le fichier d'origine et applique le
 filtre cathodique en CSS. L'application iOS et l'écran météo utilisent le flux
 HLS. Le GPU AMD `h264_vaapi` est utilisé si `/dev/dri` est disponible. Sinon,
@@ -288,7 +302,8 @@ retrotv/
 |   +-- encoder.js         Détection ffmpeg, AMD et transcodage
 |   +-- jellyfin.js        Client Jellyfin
 |   +-- live.js            Transcodage HLS à la demande
-|   +-- media.js           Durée MP4, flux Range, flux Jellyfin
+|   +-- media.js           Durée MP4, codecs, flux Range, flux Jellyfin
+|   +-- playback.js        MP4 fragmenté avec son AAC pour le web
 |   +-- multipart.js       Parseur multipart
 |   +-- quality.js         Qualités vidéo
 |   +-- schedule.js        Calcul du direct

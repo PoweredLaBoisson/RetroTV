@@ -21,6 +21,8 @@ const player = {
   transitionTimer: null,
   transitionToken: 0,
   syncInFlight: false,
+  remux: false,
+  remuxFallback: false,
   startedAt: 0,
   offset: 0,
   duration: 0,
@@ -690,11 +692,57 @@ function finishAd() {
   if (!player.channel) return;
   const video = $('video');
   if (!video.getAttribute('src')) return;
+  if (player.remux) {
+    restartRemux(resume);
+    return;
+  }
   video.currentTime = resume;
   player.offset = resume;
   player.startedAt = Date.now();
   video.play().catch(() => $('player').classList.add('paused'));
   startProgress();
+}
+
+function playbackSeconds() {
+  const video = $('video');
+  const time = Number(video.currentTime) || 0;
+  return player.remux ? player.offset + time : time;
+}
+
+function playableUrl(media, offset, quality, transcode = false) {
+  const base = media?.playUrl || `/api/play/${encodeURIComponent(media?.id || '')}`;
+  const params = new URLSearchParams({ offset: String(Math.max(0, Math.floor(Number(offset) || 0))) });
+  if (quality) params.set('quality', quality);
+  if (transcode) params.set('video', 'transcode');
+  return `${base}?${params.toString()}`;
+}
+
+function restartRemux(offset) {
+  const channel = player.channel;
+  const media = channel?.playing?.mediaId
+    ? state.media.find((item) => item.id === channel.playing.mediaId)
+    : null;
+  const video = $('video');
+  if (!media || !video) return;
+  const limit = Math.max(0, Number(player.duration) || 0);
+  const start = Math.max(0, Number(offset) || 0);
+  player.offset = limit > 0 ? Math.min(start, Math.max(0, limit - 0.5)) : start;
+  player.startedAt = Date.now();
+  player.remuxFallback = false;
+  video.src = playableUrl(media, player.offset, channel.videoQuality);
+  video.load();
+  video.play().catch(() => $('player').classList.add('paused'));
+  startProgress();
+}
+
+function seekBy(seconds) {
+  const video = $('video');
+  if (video.hidden) return;
+  if (player.remux) {
+    restartRemux(Math.max(0, playbackSeconds() + seconds));
+    return;
+  }
+  video.currentTime = Math.max(0, video.currentTime + seconds);
 }
 
 function startAd(item) {
@@ -705,7 +753,7 @@ function startAd(item) {
   if (!adVideo || !badge) return;
 
   player.ad = {
-    resume: Number(video.currentTime) || 0
+    resume: playbackSeconds()
   };
   player.adIndex += 1;
   clearInterval(player.videoTimer);
@@ -730,7 +778,7 @@ function maybeStartAd() {
   const video = $('video');
   if (!player.channel || player.ad || !player.adBreaks.length || video.hidden) return;
   if (video.paused || video.ended || !video.getAttribute('src')) return;
-  const now = Number(video.currentTime) || 0;
+  const now = playbackSeconds();
   // Après un saut en avant, ignore les coupures déjà dépassées au lieu de
   // jouer plusieurs pubs à la suite.
   while (player.adIndex < player.adBreaks.length
@@ -796,13 +844,24 @@ function openChannel(channel) {
   const playing = channel.playing || {};
   $('big-play').style.display = '';
 
+  const media = playing.mediaId
+    ? state.media.find((item) => item.id === playing.mediaId)
+    : null;
+  const remux = media?.needsRemux === true;
+  player.remux = remux;
+  player.remuxFallback = false;
+
   if (playing.mediaId && playing.kind !== 'mire') {
     video.hidden = false;
     poster.hidden = !playing.poster;
     if (playing.poster) poster.src = playing.poster;
 
-    video.src = `/stream/${encodeURIComponent(playing.mediaId)}`;
-    video.currentTime = player.offset;
+    if (remux) {
+      video.src = playableUrl(media, player.offset, channel.videoQuality);
+    } else {
+      video.src = `/stream/${encodeURIComponent(playing.mediaId)}`;
+      video.currentTime = player.offset;
+    }
     video.play().then(() => {
       root.classList.remove('paused');
       poster.hidden = true;
@@ -811,7 +870,7 @@ function openChannel(channel) {
     });
 
     video.onloadedmetadata = () => {
-      if (player.offset > 0 && Math.abs(video.currentTime - player.offset) > 1) {
+      if (!remux && player.offset > 0 && Math.abs(video.currentTime - player.offset) > 1) {
         video.currentTime = player.offset;
       }
       poster.hidden = true;
@@ -826,6 +885,15 @@ function openChannel(channel) {
       if (!video.ended && !player.ad) root.classList.add('paused');
     };
     video.onerror = () => {
+      // Certains codecs vidéo passent en copie mais ne sont pas lisibles :
+      // on relance une fois avec un transcodage vidéo complet.
+      if (remux && !player.remuxFallback) {
+        player.remuxFallback = true;
+        video.src = playableUrl(media, player.offset, channel.videoQuality, true);
+        video.load();
+        video.play().catch(() => {});
+        return;
+      }
       $('player-error').textContent = 'Impossible de lire ce média. Vérifiez le fichier dans la régie.';
       $('player-error').hidden = false;
       poster.hidden = true;
@@ -848,6 +916,8 @@ function closePlayer({ keepFocus = false } = {}) {
   if (!player.channel && $('player').hidden) return;
   stopAd();
   player.channel = null;
+  player.remux = false;
+  player.remuxFallback = false;
   player.adBreaks = [];
   player.adIndex = 0;
   clearInterval(player.videoTimer);
@@ -946,8 +1016,7 @@ document.addEventListener('keydown', (event) => {
     if (key === 'f' || key === 'F') { event.preventDefault(); return toggleFullscreen(); }
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
       event.preventDefault();
-      const video = $('video');
-      if (!video.hidden) video.currentTime = Math.max(0, video.currentTime + (key === 'ArrowLeft' ? -10 : 10));
+      seekBy(key === 'ArrowLeft' ? -10 : 10);
       showControls();
       return;
     }

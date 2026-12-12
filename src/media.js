@@ -47,6 +47,36 @@ const EXT_MIME = {
   '.webp': 'image/webp',
   '.gif': 'image/gif'
 };
+// Codecs audio que Chrome, Firefox, Edge et Safari lisent sans conversion.
+const BROWSER_AUDIO = new Set(['aac', 'mp3', 'opus', 'vorbis', 'flac']);
+const REMUX_EXTENSIONS = new Set(['.mkv', '.avi', '.ts', '.m2ts', '.mpg', '.mpeg', '.flv', '.wmv', '.3gp', '.ogv']);
+const REMUX_MIME = new Set([
+  'video/x-matroska',
+  'application/x-matroska',
+  'video/x-msvideo',
+  'video/avi',
+  'video/mp2t',
+  'video/mpeg',
+  'video/x-flv',
+  'video/x-ms-wmv',
+  'video/3gpp',
+  'video/ogg'
+]);
+
+/**
+ * Vrai quand le navigateur ne peut pas lire le fichier tel quel : conteneur
+ * MKV/AVI/TS, ou piste audio AC3, E-AC3, DTS, TrueHD. Le son est alors
+ * réencodé en AAC et le fichier est remuxé en MP4 fragmenté.
+ */
+export function needsPlaybackRemux(media) {
+  if (!media) return false;
+  const mime = String(media.mime || '').toLowerCase().split(';')[0].trim();
+  const ext = path.extname(String(media.file || '')).toLowerCase();
+  const audio = String(media.audioCodec || '').toLowerCase();
+  if (audio && !BROWSER_AUDIO.has(audio)) return true;
+  if (REMUX_EXTENSIONS.has(ext) || REMUX_MIME.has(mime)) return true;
+  return false;
+}
 
 export class MediaError extends Error {
   constructor(status, message) {
@@ -93,34 +123,64 @@ export async function storeUpload(file, filename, { dir = MEDIA_DIR, image = fal
   return { stored, size: stat.size, mime, ext };
 }
 
-function probeDurationWithFfmpeg(filePath) {
+/** Lit la durée et les codecs vidéo/audio avec ffmpeg, sans créer de fichier. */
+export function probeMediaFile(filePath) {
   return new Promise((resolve) => {
     const bin = String(loadDb().settings.ffmpegPath || 'ffmpeg').trim() || 'ffmpeg';
+    const empty = { duration: 0, videoCodec: null, audioCodec: null };
     let stderr = '';
     let child;
     try {
-      child = spawn(bin, ['-hide_banner', '-i', filePath], { windowsHide: true });
+      child = spawn(bin, ['-hide_banner', '-nostdin', '-i', filePath], { windowsHide: true });
     } catch {
-      resolve(0);
+      resolve(empty);
       return;
     }
     const timer = setTimeout(() => {
       try { child.kill('SIGKILL'); } catch {}
-      resolve(0);
-    }, 8000);
+      resolve(empty);
+    }, 15_000);
     child.stderr.on('data', (chunk) => {
       stderr += chunk.toString();
-      if (stderr.length > 32_000) stderr = stderr.slice(-16_000);
+      if (stderr.length > 64_000) stderr = stderr.slice(-32_000);
     });
-    child.on('error', () => { clearTimeout(timer); resolve(0); });
+    child.on('error', () => { clearTimeout(timer); resolve(empty); });
     child.on('close', () => {
       clearTimeout(timer);
-      const match = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
-      if (!match) return resolve(0);
-      const seconds = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
-      resolve(Number.isFinite(seconds) ? Math.round(seconds) : 0);
+      const durationMatch = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
+      const seconds = durationMatch
+        ? Number(durationMatch[1]) * 3600 + Number(durationMatch[2]) * 60 + Number(durationMatch[3])
+        : 0;
+      const videoMatch = /Stream #\d+:\d+(?:\[[^\]]*\])?(?:\([^)]*\))?: Video: ([A-Za-z0-9_-]+)/.exec(stderr);
+      const audioMatch = /Stream #\d+:\d+(?:\[[^\]]*\])?(?:\([^)]*\))?: Audio: ([A-Za-z0-9_-]+)/.exec(stderr);
+      resolve({
+        duration: Number.isFinite(seconds) ? Math.round(seconds) : 0,
+        videoCodec: videoMatch ? videoMatch[1].toLowerCase() : null,
+        audioCodec: audioMatch ? audioMatch[1].toLowerCase() : null
+      });
     });
   });
+}
+
+function probeDurationWithFfmpeg(filePath) {
+  return probeMediaFile(filePath).then((probe) => probe.duration);
+}
+
+/** Complète les codecs des médias ajoutés avant la version qui les enregistre. */
+export async function hydrateMediaCodecs() {
+  const db = loadDb();
+  let changed = false;
+  for (const media of db.media) {
+    if (media.source === 'jellyfin' || media.codecProbed) continue;
+    const file = mediaPath(media.file);
+    if (!file) continue;
+    const probe = await probeMediaFile(file);
+    media.videoCodec = probe.videoCodec || media.videoCodec || null;
+    media.audioCodec = probe.audioCodec || media.audioCodec || null;
+    media.codecProbed = true;
+    changed = true;
+  }
+  if (changed) saveDb();
 }
 
 /** Lit la durée dans l'atome mvhd du MP4, puis avec ffmpeg pour les autres formats. */
@@ -408,15 +468,30 @@ export async function importJellyfinItem(itemId) {
   const data = await getJellyfinJson(
     auth.base,
     auth.token,
-    `/Items?Ids=${encodeURIComponent(itemId)}&Fields=RunTimeTicks,SeriesName,ProductionYear,ParentIndexNumber,IndexNumber,SeriesId&Limit=1`
+    `/Items?Ids=${encodeURIComponent(itemId)}&Fields=RunTimeTicks,SeriesName,ProductionYear,ParentIndexNumber,IndexNumber,SeriesId,MediaSources&Limit=1`
   );
   const item = Array.isArray(data.Items)
     ? data.Items.find((entry) => entry.Id === itemId) || data.Items[0]
     : null;
   if (!item || !item.Id) throw new MediaError(404, 'Média Jellyfin introuvable.');
+  const streams = Array.isArray(item.MediaSources)
+    ? (item.MediaSources[0]?.MediaStreams || [])
+    : [];
+  const videoStream = streams.find((stream) => stream?.Type === 'Video');
+  const audioStream = streams.find((stream) => stream?.Type === 'Audio');
   const db = loadDb();
   const existing = db.media.find((m) => m.source === 'jellyfin' && m.jellyfinId === item.Id);
-  if (existing) return existing;
+  if (existing) {
+    if (videoStream?.Codec && existing.videoCodec !== videoStream.Codec) {
+      existing.videoCodec = videoStream.Codec;
+      saveDb();
+    }
+    if (audioStream?.Codec && existing.audioCodec !== audioStream.Codec) {
+      existing.audioCodec = audioStream.Codec;
+      saveDb();
+    }
+    return existing;
+  }
 
   const container = String(item.Container || '').toLowerCase();
   const mime = container === 'mkv'
@@ -436,6 +511,9 @@ export async function importJellyfinItem(itemId) {
     jellyfinId: item.Id,
     size: 0,
     mime,
+    videoCodec: videoStream?.Codec || null,
+    audioCodec: audioStream?.Codec || null,
+    codecProbed: true,
     duration: item.RunTimeTicks ? Math.round(item.RunTimeTicks / 10_000_000) : 0,
     series: item.SeriesName || null,
     season: Number.isFinite(item.ParentIndexNumber) ? item.ParentIndexNumber : null,

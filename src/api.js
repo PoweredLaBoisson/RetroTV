@@ -5,6 +5,8 @@ import { channelNow, channelEpg, normalizeDays, durationOf } from './schedule.js
 import {
   storeUpload,
   probeDuration,
+  probeMediaFile,
+  needsPlaybackRemux,
   mediaPath,
   streamFile,
   MediaError,
@@ -12,6 +14,7 @@ import {
   jellyfinConfigured,
   saveRemoteImage
 } from './media.js';
+import { streamPlayable } from './playback.js';
 import { jellyfinStatus, jellyfinItems, jellyfinSeries, jellyfinEpisodes, importJellyfinItem, streamJellyfin } from './jellyfin.js';
 import { encoderStatus, streamTranscode } from './encoder.js';
 import { channelArtSvg } from './art.js';
@@ -137,7 +140,9 @@ function adBreakView(breakItem) {
     mediaId: media.id,
     title: media.title,
     duration: Number(media.duration) || 0,
-    streamUrl: mediaUrl(media)
+    streamUrl: needsPlaybackRemux(media)
+      ? `/api/play/${encodeURIComponent(media.id)}?offset=0`
+      : mediaUrl(media)
   };
 }
 
@@ -241,7 +246,11 @@ function mediaView(media) {
     season: Number.isFinite(media.season) ? media.season : null,
     episode: Number.isFinite(media.episode) ? media.episode : null,
     createdAt: media.createdAt || null,
+    audioCodec: media.audioCodec || null,
+    videoCodec: media.videoCodec || null,
+    needsRemux: needsPlaybackRemux(media),
     streamUrl: mediaUrl(media),
+    playUrl: `/api/play/${encodeURIComponent(media.id)}`,
     hlsUrl: `/api/hls/${encodeURIComponent(media.id)}/index.m3u8`
   };
 }
@@ -352,7 +361,8 @@ async function route(req, res, url) {
         file.name,
         { dir: MEDIA_DIR, image: false }
       );
-      const duration = await probeDuration(path.join(MEDIA_DIR, stored.stored));
+      const probe = await probeMediaFile(path.join(MEDIA_DIR, stored.stored));
+      const duration = probe.duration || await probeDuration(path.join(MEDIA_DIR, stored.stored));
       const title = asString(fields.title || file.name.replace(/\.[^.]+$/, ''), 120) || 'Sans titre';
       const record = {
         id: uid('md'),
@@ -362,6 +372,9 @@ async function route(req, res, url) {
         size: stored.size,
         mime: stored.mime,
         duration,
+        videoCodec: probe.videoCodec,
+        audioCodec: probe.audioCodec,
+        codecProbed: true,
         createdAt: new Date().toISOString()
       };
       db.media.push(record);
@@ -827,6 +840,19 @@ async function route(req, res, url) {
       'X-Content-Type-Options': 'nosniff'
     });
     return res.end(svg);
+  }
+
+  const playMatch = /^\/api\/play\/([A-Za-z0-9_-]+)$/.exec(pathname);
+  if (playMatch && (method === 'GET' || method === 'HEAD')) {
+    if (method === 'HEAD') {
+      res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+    return streamPlayable(playMatch[1], req, res, {
+      offset: Math.max(0, Math.min(86_400, Number(url.searchParams.get('offset')) || 0)),
+      quality: normalizeVideoQuality(url.searchParams.get('quality')),
+      video: url.searchParams.get('video') === 'transcode' ? 'transcode' : 'auto'
+    });
   }
 
   const streamMatch = /^\/stream\/([A-Za-z0-9_-]+)$/.exec(pathname);

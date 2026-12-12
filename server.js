@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadDb, DATA_DIR } from './src/store.js';
 import { handleApi } from './src/api.js';
+import { hydrateMediaCodecs } from './src/media.js';
 import { isWs4kpPath, proxyWs4kp } from './src/ws4kp.js';
 import { startWeatherStar, stopWeatherStar } from './src/weatherstar.js';
 import { stopAllHls } from './src/live.js';
@@ -106,6 +107,9 @@ server.listen(PORT, HOST, () => {
   setTimeout(() => {
     startWeatherStar().catch((error) => console.error('[weatherstar]', error.message));
   }, 1200);
+  setTimeout(() => {
+    hydrateMediaCodecs().catch((error) => console.error('[media] codecs :', error.message));
+  }, 4000);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

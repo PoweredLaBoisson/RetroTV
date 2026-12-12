@@ -1053,7 +1053,9 @@ function selectObsMedia(mediaId, program = null) {
     return;
   }
   obsMediaId = mediaId;
-  video.src = media.streamUrl || (media.source === 'jellyfin' ? `/api/jellyfin/stream/${encodeURIComponent(media.jellyfinId)}` : `/stream/${media.id}`);
+  video.src = media.needsRemux && media.playUrl
+    ? `${media.playUrl}?offset=0`
+    : media.streamUrl || (media.source === 'jellyfin' ? `/api/jellyfin/stream/${encodeURIComponent(media.jellyfinId)}` : `/stream/${media.id}`);
   video.load();
   $('obs-empty').hidden = true;
   const channel = obsChannel();
