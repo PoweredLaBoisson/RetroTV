@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270" viewBox="0 0 480 270">
+  <rect width="480" height="270" fill="#151515"/>
+  <rect width="480" height="82" fill="#d8d8d8"/>
+  <rect x="68" width="68" height="82" fill="#e2d200"/>
+  <rect x="136" width="68" height="82" fill="#12b9b0"/>
+  <rect x="204" width="68" height="82" fill="#17b84a"/>
+  <rect x="272" width="68" height="82" fill="#c31ab8"/>
+  <rect x="340" width="68" height="82" fill="#d01c1c"/>
+  <rect x="408" width="72" height="82" fill="#1f3fd0"/>
+  <circle cx="240" cy="164" r="42" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="2"/>
+  <text x="240" y="155" text-anchor="middle" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#e30613">R.NET</text>
+  <text x="240" y="180" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#cccccc" letter-spacing="2">MIRE TECHNIQUE</text>
+  <text x="240" y="250" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" fill="#777777" letter-spacing="2">16:9 · 625 LIGNES</text>
+</svg>

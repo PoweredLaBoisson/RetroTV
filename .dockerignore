@@ -1,0 +1,10 @@
+data
+android
+tools
+.git
+.gitignore
+*.apk
+*.keystore
+README.md
+LICENSE
+docker-compose.yml

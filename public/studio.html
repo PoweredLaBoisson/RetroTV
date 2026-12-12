@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f1115">
+  <title>R.Net Régie — RetroTV</title>
+  <link rel="icon" href="/assets/icon-512.png">
+  <link rel="stylesheet" href="/css/studio.css?v=12">
+</head>
+<body class="studio">
+  <header class="studio-header">
+    <a class="studio-brand" href="/studio">
+      <img src="/assets/logo-mark.svg" alt="">
+      <span><strong>R.Net</strong><em>Régie</em></span>
+    </a>
+    <nav class="tabs" aria-label="Sections">
+      <button class="tab-btn active" data-tab="channels">Chaînes</button>
+      <button class="tab-btn" data-tab="programs">Programmes</button>
+      <button class="tab-btn" data-tab="media">Médias</button>
+      <button class="tab-btn" data-tab="obs">OBS / VLC</button>
+      <button class="tab-btn" data-tab="weather">MétéoStar</button>
+      <button class="tab-btn" data-tab="settings">Réglages</button>
+    </nav>
+    <div class="head-actions">
+      <span id="studio-status" class="status-pill">Connexion…</span>
+      <a class="btn ghost" href="/" target="_blank" rel="noopener">Récepteur ↗</a>
+    </div>
+  </header>
+
+  <main class="studio-main">
+    <!-- CHAÎNES ------------------------------------------------------- -->
+    <section id="tab-channels" class="tab-panel active">
+      <div class="split">
+        <aside class="panel list-panel">
+          <div class="panel-head">
+            <div>
+              <h2>Chaînes</h2>
+              <p class="muted" id="channel-count">—</p>
+            </div>
+            <button id="new-channel" class="btn">+ Nouvelle</button>
+          </div>
+          <div id="channel-list" class="channel-list"></div>
+        </aside>
+
+        <section class="panel editor-panel">
+          <div id="channel-empty" class="empty">
+            <span class="empty-logo">R.Net</span>
+            <h2>Aucune chaîne sélectionnée</h2>
+            <p>Choisissez une chaîne dans la liste, ou créez-en une nouvelle.</p>
+          </div>
+
+          <form id="channel-form" hidden>
+            <div class="panel-head">
+              <div>
+                <h2 id="editor-title">Modifier la chaîne</h2>
+                <p class="muted" id="editor-sub">—</p>
+              </div>
+              <button type="button" id="ed-delete" class="btn danger ghost">Supprimer</button>
+            </div>
+
+            <div class="form-grid two">
+              <label class="field"><span>Numéro</span><input id="ed-number" type="number" min="1" max="9999" required></label>
+              <label class="field"><span>Nom</span><input id="ed-name" maxlength="60" required></label>
+              <label class="field"><span>Catégorie</span><input id="ed-category" maxlength="40" placeholder="Cinéma, Sport…"></label>
+              <label class="field"><span>Couleur</span><input id="ed-color" type="color" value="#223344"></label>
+              <label class="field"><span>Type</span>
+                <select id="ed-type">
+                  <option value="tv">Chaîne TV</option>
+                  <option value="weather">MétéoStar 4000</option>
+                </select>
+              </label>
+              <label class="field"><span>Diffusion</span>
+                <select id="ed-mode">
+                  <option value="grid">Grille horaire</option>
+                  <option value="sequence">File ordonnée (enchaînement auto)</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="field" id="program-aspect-row">
+              <span>Format des programmes</span>
+              <select id="ed-program-aspect">
+                <option value="auto">Automatique (format de la vidéo)</option>
+                <option value="4:3">4:3 exclusif</option>
+              </select>
+              <small>L’image est recadrée pour remplir un cadre 4:3 centré.</small>
+            </label>
+
+            <div class="form-grid two">
+              <label class="field"><span>Qualité vidéo</span>
+                <select id="ed-quality">
+                  <option value="480p">480p · économie</option>
+                  <option value="720p">720p · défaut</option>
+                  <option value="1080p">1080p · maximale</option>
+                </select>
+                <small>Flux iOS et écran météo de cette chaîne.</small>
+              </label>
+              <label class="check"><input id="ed-crt" type="checkbox"> Filtre cathodique (scanlines, vignettage)</label>
+            </div>
+
+            <div class="ads-options" id="ads-options">
+              <div class="ads-head">
+                <strong>Coupures de pub</strong>
+                <span class="muted small">Un spot MP4 H.264/AAC par coupure, en rotation. La lecture reprend au même endroit.</span>
+              </div>
+              <div class="form-grid two">
+                <label class="check"><input id="ed-ads-enabled" type="checkbox"> Activer les coupures</label>
+                <label class="field inline"><span>Toutes les</span><input id="ed-ads-interval" type="number" min="1" max="240" value="15"><span>minutes</span></label>
+              </div>
+              <div id="ed-ads-list" class="ads-list"><p class="muted">Aucun spot MP4 disponible.</p></div>
+              <p class="hint">Ajoutez des MP4 de pub dans l’onglet Médias. Les coupures sont aussi insérées dans la playlist VLC.</p>
+            </div>
+
+            <label class="field" id="anchor-row" hidden>
+              <span>Départ de la boucle</span>
+              <input id="ed-anchor" type="datetime-local">
+              <small>La file tourne en boucle depuis ce moment.</small>
+            </label>
+
+            <div id="weather-options" class="weather-options" hidden>
+              <h3>Réglages de cette chaîne météo</h3>
+              <label class="field"><span>Ville / permalink ws4kp de la chaîne</span>
+                <textarea id="ed-weather-query" rows="4" spellcheck="false" placeholder="Laisser vide pour utiliser la ville globale de l’onglet MétéoStar"></textarea>
+                <small>Ce réglage est propre à la chaîne. Il est prioritaire sur la ville globale.</small>
+              </label>
+              <div class="form-grid two">
+                <label class="field"><span>Format de l’image météo</span>
+                  <select id="ed-weather-aspect">
+                    <option value="4:3">4:3 (défaut)</option>
+                    <option value="16:9">16:9</option>
+                  </select>
+                </label>
+                <label class="field"><span>Musique de la chaîne</span>
+                  <select id="ed-weather-track">
+                    <option value="weatherstar">WeatherStar · douce</option>
+                    <option value="piano">Piano</option>
+                    <option value="jazz">Jazz</option>
+                    <option value="cristal">Cristal</option>
+                  </select>
+                </label>
+              </div>
+              <label class="check"><input id="ed-weather-music" type="checkbox" checked> Activer la musique sur cette chaîne</label>
+              <label class="field"><span>Logo de l’écran météo</span>
+                <select id="ed-weather-logo">
+                  <option value="left">À gauche</option>
+                  <option value="center">Au centre (défaut)</option>
+                  <option value="right">À droite</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="art-editor">
+              <img id="ed-art-preview" alt="Vignette de la chaîne">
+              <div>
+                <strong>Vignette de la chaîne</strong>
+                <p class="muted">JPEG, PNG, WebP ou GIF · 16:9 conseillé.</p>
+                <div class="row">
+                  <label class="btn ghost file-btn">Choisir une image<input id="ed-art" type="file" accept="image/*" hidden></label>
+                  <button type="button" id="ed-art-upload" class="btn">Envoyer</button>
+                  <span id="ed-art-name" class="muted small"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="art-editor logo-editor">
+              <div class="logo-box">
+                <img id="ed-logo-preview" alt="Logo de la chaîne" hidden>
+                <span id="ed-logo-empty" class="muted small">Aucun logo</span>
+              </div>
+              <div>
+                <strong>Logo de la chaîne</strong>
+                <p class="muted">Affiché en haut à gauche par défaut. PNG transparent conseillé.</p>
+                <label class="field"><span>Position rapide</span>
+                  <select id="ed-logo-position">
+                    <option value="top-left">En haut à gauche (défaut)</option>
+                    <option value="top-center">En haut au centre</option>
+                    <option value="top-right">En haut à droite</option>
+                    <option value="middle-left">Au milieu à gauche</option>
+                    <option value="center">Au centre</option>
+                    <option value="middle-right">Au milieu à droite</option>
+                    <option value="bottom-left">En bas à gauche</option>
+                    <option value="bottom-center">En bas au centre</option>
+                    <option value="bottom-right">En bas à droite</option>
+                  </select>
+                </label>
+                <div class="row">
+                  <label class="btn ghost file-btn">Choisir un logo<input id="ed-logo" type="file" accept="image/*" hidden></label>
+                  <button type="button" id="ed-logo-upload" class="btn">Envoyer</button>
+                  <button type="button" id="ed-logo-remove" class="btn danger ghost" hidden>Retirer</button>
+                  <span id="ed-logo-name" class="muted small"></span>
+                </div>
+                <div id="logo-stage" class="logo-stage" aria-label="Aperçu du logo : glissez pour déplacer, tirez les coins pour redimensionner">
+                  <span id="logo-stage-empty" class="muted small">Aucun logo</span>
+                  <div id="logo-stage-box" class="logo-stage-box" hidden>
+                    <img id="logo-stage-img" alt="">
+                    <span class="logo-handle" data-corner="nw"></span>
+                    <span class="logo-handle" data-corner="ne"></span>
+                    <span class="logo-handle" data-corner="sw"></span>
+                    <span class="logo-handle" data-corner="se"></span>
+                  </div>
+                </div>
+                <p class="hint">Glissez le logo où vous voulez. Tirez l’un des 4 coins pour changer sa taille.</p>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" id="ed-save" class="btn primary">Enregistrer</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </section>
+
+    <!-- PROGRAMMES ---------------------------------------------------- -->
+    <section id="tab-programs" class="tab-panel">
+      <div class="panel toolbar">
+        <label class="field inline"><span>Chaîne</span><select id="pg-channel"></select></label>
+        <p id="pg-mode-hint" class="muted">—</p>
+        <button type="button" id="pg-launch" class="btn">▶ Lancer la diffusion</button>
+      </div>
+
+      <div class="program-layout">
+        <form id="program-form" class="panel">
+          <div class="panel-head">
+            <div><h2>Ajouter un programme</h2><p class="muted">Heure précise ou boucle ordonnée.</p></div>
+          </div>
+
+          <label class="field"><span>Titre</span><input id="pg-title" maxlength="120" placeholder="Film, émission…" required></label>
+
+          <div class="form-grid two">
+            <label class="field" id="pg-start-field"><span>Heure de début</span><input id="pg-start" type="time" value="20:00"></label>
+            <label class="field"><span>Durée (minutes)</span><input id="pg-duration" type="number" min="1" max="1440" value="60"></label>
+            <label class="field"><span>Type</span>
+              <select id="pg-kind">
+                <option value="video">Vidéo / MP4</option>
+                <option value="mire">Mire technique</option>
+              </select>
+            </label>
+            <label class="field"><span>Média</span><select id="pg-media"></select></label>
+          </div>
+
+          <div class="field">
+            <span>Jours</span>
+            <div class="days">
+              <label><input type="checkbox" class="day-check" value="1" checked><i>Lun</i></label>
+              <label><input type="checkbox" class="day-check" value="2" checked><i>Mar</i></label>
+              <label><input type="checkbox" class="day-check" value="3" checked><i>Mer</i></label>
+              <label><input type="checkbox" class="day-check" value="4" checked><i>Jeu</i></label>
+              <label><input type="checkbox" class="day-check" value="5" checked><i>Ven</i></label>
+              <label><input type="checkbox" class="day-check" value="6" checked><i>Sam</i></label>
+              <label><input type="checkbox" class="day-check" value="0" checked><i>Dim</i></label>
+            </div>
+          </div>
+
+          <p id="pg-form-hint" class="hint">Le programme commence à l’heure dite, chaque jour coché.</p>
+          <div class="form-actions"><button type="submit" class="btn primary">Ajouter au programme</button></div>
+        </form>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div><h2>Programme de la chaîne</h2><p class="muted" id="program-count">—</p></div>
+          </div>
+          <div id="program-list" class="program-list"></div>
+        </section>
+      </div>
+
+      <section class="panel series-panel">
+        <div class="panel-head">
+          <div><h2>Séries Jellyfin</h2><p class="muted">Choisissez une série et les épisodes à lire sur cette chaîne.</p></div>
+          <button type="button" id="pg-series-load" class="btn">Charger les séries</button>
+        </div>
+        <div class="form-grid two">
+          <label class="field"><span>Série</span>
+            <select id="pg-series" disabled><option value="">Chargez les séries Jellyfin…</option></select>
+          </label>
+          <div class="field"><span>Ajouter à la file</span>
+            <div class="row">
+              <button type="button" id="pg-episodes-all" class="btn ghost" disabled>Tout cocher</button>
+              <button type="button" id="pg-episodes-add" class="btn primary" disabled>Ajouter les épisodes</button>
+            </div>
+          </div>
+        </div>
+        <div id="pg-episodes" class="episode-list"><p class="muted">Chargez les séries, puis choisissez une série.</p></div>
+        <p class="hint">Les épisodes cochés sont ajoutés à la fin de la file de la chaîne, dans l’ordre de la série. La diffusion passe en mode séquence.</p>
+      </section>
+      <input id="poster-file" type="file" accept="image/*" hidden>
+    </section>
+
+    <!-- MÉDIAS -------------------------------------------------------- -->
+    <section id="tab-media" class="tab-panel">
+      <div class="media-layout">
+        <section class="panel">
+          <div class="panel-head"><div><h2>Ajouter un film</h2><p class="muted">MP4, MKV, WebM, MOV, AVI, TS… Le fichier reste sur ce serveur.</p></div></div>
+          <label class="field"><span>Titre affiché</span><input id="media-title" maxlength="120" placeholder="Ex. Le Grand Voyage"></label>
+          <label class="dropzone" id="dropzone">
+            <input id="media-file" type="file" accept="video/*,.mkv,.avi,.ts,.m2ts,.mpg,.mpeg,.flv,.wmv,.3gp,.ogv">
+            <strong>Glissez un fichier vidéo ici</strong>
+            <span>ou cliquez pour choisir · 4 Go max.</span>
+          </label>
+          <div id="upload-progress" class="upload-progress" hidden><i></i></div>
+          <p id="upload-label" class="muted small"></p>
+          <div class="form-actions"><button id="media-upload" class="btn primary">Téléverser</button></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><div><h2>Médiathèque</h2><p class="muted" id="media-count">—</p></div></div>
+          <div id="media-list" class="media-list"></div>
+        </section>
+      </div>
+
+      <section class="panel jellyfin-panel">
+        <div class="panel-head">
+          <div><h2>Jellyfin</h2><p class="muted">Importez les films d’un serveur Jellyfin existant.</p></div>
+          <span id="jf-status" class="status-pill">Non configuré</span>
+        </div>
+        <div class="form-grid two">
+          <label class="field"><span>URL du serveur</span><input id="jf-url" placeholder="http://192.168.1.20:8096"></label>
+          <label class="field"><span>Clé API</span><input id="jf-key" type="password" placeholder="Clé API Jellyfin"></label>
+          <label class="field"><span>Utilisateur (si pas de clé)</span><input id="jf-user" autocomplete="username" placeholder="Utilisateur Jellyfin"></label>
+          <label class="field"><span>Mot de passe</span><input id="jf-pass" type="password" autocomplete="current-password" placeholder="Laisser vide pour conserver"></label>
+        </div>
+        <div class="row">
+          <button id="jf-save" class="btn">Enregistrer</button>
+          <button id="jf-test" class="btn ghost">Tester</button>
+          <button id="jf-load" class="btn ghost">Charger les films</button>
+        </div>
+        <div id="jf-items" class="jf-items"></div>
+      </section>
+    </section>
+
+    <!-- OBS / VLC ----------------------------------------------------- -->
+    <section id="tab-obs" class="tab-panel">
+      <div class="panel toolbar obs-toolbar">
+        <label class="field inline"><span>Chaîne OBS</span><select id="obs-channel"></select></label>
+        <p class="muted">Les fichiers sont lus dans l’ordre de la playlist par la source VLC d’OBS.</p>
+      </div>
+
+      <div class="obs-layout">
+        <section class="panel obs-sources">
+          <div class="panel-head"><div><h2>Sources vidéo</h2><p class="muted" id="obs-media-count">—</p></div></div>
+          <label class="field"><span>Titre dans OBS</span><input id="obs-upload-title" maxlength="120" placeholder="Nom du film"></label>
+          <label class="dropzone compact" id="obs-dropzone">
+            <input id="obs-file" type="file" accept="video/*,.mkv,.avi,.ts,.m2ts,.mpg,.mpeg,.flv,.wmv,.3gp,.ogv">
+            <strong>Glissez une vidéo ici</strong>
+            <span>Tous formats vidéo · 4 Go max.</span>
+          </label>
+          <div id="obs-progress" class="upload-progress" hidden><i></i></div>
+          <p id="obs-upload-label" class="muted small"></p>
+          <div class="form-actions"><button id="obs-upload" class="btn primary">Téléverser et ajouter</button></div>
+          <div id="obs-media" class="obs-media"></div>
+        </section>
+
+        <section class="panel obs-preview">
+          <div class="panel-head"><div><h2>Aperçu VLC</h2><p class="muted">Aperçu navigateur. La source VLC lit la playlist convertie, y compris MKV/H.265.</p></div></div>
+          <div class="obs-screen">
+            <video id="obs-video" controls playsinline preload="metadata"></video>
+            <div id="obs-empty" class="obs-empty">Choisissez un média dans la playlist.</div>
+          </div>
+          <div id="obs-now" class="obs-now">Aucun média sélectionné.</div>
+          <button id="obs-preview-play" class="btn ghost" disabled>Lire dans l’aperçu</button>
+        </section>
+
+        <section class="panel obs-playlist">
+          <div class="panel-head">
+            <div><h2>Playlist ordonnée</h2><p class="muted" id="obs-playlist-count">—</p></div>
+            <div class="row">
+              <button id="obs-m3u" class="btn">Playlist VLC</button>
+              <button id="obs-m3u-amd" class="btn ghost">VLC + AMD</button>
+            </div>
+          </div>
+          <div id="obs-list" class="program-list"></div>
+          <label class="field"><span>URL de la playlist M3U (à mettre dans OBS → source VLC)</span>
+            <div class="row">
+              <input id="obs-m3u-url" readonly>
+              <button id="obs-copy" class="btn ghost">Copier</button>
+            </div>
+          </label>
+          <p class="hint">OBS : Ajouter une source → VLC Media Source → Playlist → coller cette URL. Le mode VLC convertit chaque fichier en H.264/AAC et insère les coupures pub. <strong>VLC + AMD</strong> utilise le GPU à la place.</p>
+        </section>
+      </div>
+    </section>
+
+    <!-- MÉTÉO --------------------------------------------------------- -->
+    <section id="tab-weather" class="tab-panel">
+      <div class="weather-layout">
+        <section class="panel">
+          <div class="panel-head"><div><h2>MétéoStar 4000</h2><p class="muted">Choisissez une ville : le permalink ws4kp est généré automatiquement.</p></div></div>
+          <div class="city-search">
+            <input id="ws-city" placeholder="Paris, Lyon, Montréal…" autocomplete="off">
+            <button id="ws-search" class="btn primary">Chercher</button>
+          </div>
+          <div id="ws-city-results" class="city-results"></div>
+          <p class="hint">ws4kp-international est relayé sous <code>/ws4kp/</code> et traduit en français par RetroTV.</p>
+
+          <label class="field"><span>Permalink ws4kp (paramètres)</span>
+            <textarea id="ws-query" rows="5" spellcheck="false"></textarea>
+          </label>
+          <p class="hint">Musique et format 4:3/16:9 se règlent sur chaque chaîne : onglet <strong>Chaînes</strong> → WeatherStar 4000.</p>
+          <label class="check"><input id="ws-music" type="checkbox" checked> Activer la musique WeatherStar par défaut</label>
+          <div class="row music-actions">
+            <button type="button" id="ws-music-stop" class="btn">Couper la musique</button>
+            <button type="button" id="ws-music-next" class="btn ghost">Piste suivante</button>
+            <span id="ws-music-current" class="muted small"></span>
+          </div>
+          <p class="hint">Le lecteur applique ces commandes en quelques secondes.</p>
+          <label class="check"><input id="ws-center" type="checkbox" checked> Centrer le logo WeatherStar 4000+ par défaut</label>
+          <div class="row">
+            <button id="ws-save" class="btn">Enregistrer le permalink</button>
+            <button id="ws-refresh" class="btn ghost">Recharger l’aperçu</button>
+            <a id="ws-open" class="btn ghost" href="/ws4kp/" target="_blank" rel="noopener">Ouvrir ↗</a>
+          </div>
+        </section>
+
+        <section class="panel preview-panel">
+          <div class="panel-head"><div><h2>Aperçu</h2><p class="muted">Rendu 4:3, mode kiosque.</p></div></div>
+          <iframe id="ws-frame" title="Aperçu MétéoStar 4000" src="about:blank"></iframe>
+        </section>
+      </div>
+    </section>
+
+    <!-- RÉGLAGES ------------------------------------------------------ -->
+    <section id="tab-settings" class="tab-panel">
+      <form id="settings-form" class="panel settings-panel">
+        <div class="panel-head"><div><h2>Réglages généraux</h2><p class="muted">Identité du récepteur et connexions.</p></div></div>
+        <div class="form-grid two">
+          <label class="field"><span>Nom court</span><input id="set-site" maxlength="40"></label>
+          <label class="field"><span>Nom du récepteur</span><input id="set-receiver" maxlength="60"></label>
+          <label class="field"><span>Fuseau d’affichage</span>
+            <select id="set-timezone">
+              <option value="Europe/Paris">Europe/Paris</option>
+              <option value="Europe/Brussels">Europe/Bruxelles</option>
+              <option value="Europe/Zurich">Europe/Zurich</option>
+              <option value="Europe/London">Europe/Londres</option>
+              <option value="America/Montreal">Amérique/Montréal</option>
+              <option value="Indian/Reunion">La Réunion</option>
+            </select>
+          </label>
+          <label class="field"><span>Adresse ws4kp</span><input id="set-ws-url"></label>
+          <label class="field"><span>URL Jellyfin</span><input id="set-jf-url" placeholder="http://192.168.1.20:8096"></label>
+          <label class="field"><span>Clé API Jellyfin</span><input id="set-jf-key" type="password" placeholder="Laisser vide pour conserver"></label>
+          <label class="field"><span>Utilisateur Jellyfin</span><input id="set-jf-user" autocomplete="username"></label>
+          <label class="field"><span>Mot de passe Jellyfin</span><input id="set-jf-pass" type="password" autocomplete="current-password" placeholder="Laisser vide pour conserver"></label>
+          <label class="field"><span>Chemin ffmpeg</span><input id="set-ffmpeg" placeholder="ffmpeg"></label>
+          <label class="field"><span>Encodage AMD</span>
+            <select id="set-amd-encoder">
+              <option value="h264_amf">AMD AMF (Windows)</option>
+              <option value="h264_vaapi">AMD VAAPI (Linux)</option>
+            </select>
+          </label>
+          <label class="field"><span>Périphérique VAAPI</span><input id="set-amd-device" placeholder="/dev/dri/renderD128"></label>
+          <label class="field"><span>Débit AMD (kbit/s)</span><input id="set-amd-bitrate" type="number" min="500" max="50000"></label>
+        </div>
+        <div class="row">
+          <button type="button" id="amd-test" class="btn ghost">Tester ffmpeg / AMD</button>
+          <span id="amd-status" class="muted small">Détection non lancée.</span>
+        </div>
+        <label class="check"><input id="set-ws-french" type="checkbox"> Traduire l’interface ws4kp en français</label>
+        <p class="hint">Le guide et l’horloge utilisent ce fuseau. La planification serveur suit la variable <code>TZ</code> (Europe/Paris par défaut).</p>
+        <div class="form-actions">
+          <button type="submit" class="btn primary">Enregistrer les réglages</button>
+          <span id="settings-status" class="muted small"></span>
+        </div>
+      </form>
+
+      <section class="panel about-panel">
+        <h2>À propos</h2>
+        <p>RetroTV 1.5 · régie et récepteur libres (MIT).</p>
+        <p class="muted">Météo : ws4kp-international (MIT). Le récepteur reprend l’ergonomie Jellyfin, sans être un fork du code Jellyfin.</p>
+      </section>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="/js/studio.js?v=16"></script>
+</body>
+</html>

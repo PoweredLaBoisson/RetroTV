@@ -1,0 +1,21 @@
+services:
+  retrotv:
+    build: .
+    image: retrotv:1.5
+    container_name: retrotv
+    restart: unless-stopped
+    ports:
+      - "8099:8099"
+    shm_size: "512m"
+    devices:
+      - /dev/dri:/dev/dri
+    environment:
+      TZ: Europe/Paris
+      WEATHERSTAR_ENABLED: "1"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8099/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

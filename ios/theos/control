@@ -1,0 +1,8 @@
+Package: cloud.tigrou.retrotv
+Name: R.Net TV
+Version: 1.5
+Architecture: iphoneos-arm
+Description: Client RetroTV pour iOS 6 (chaînes TV et météo simplifiée).
+Maintainer: roro
+Author: roro
+Section: Applications

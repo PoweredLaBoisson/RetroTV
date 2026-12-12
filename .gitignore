@@ -1,0 +1,15 @@
+.env
+.env.*
+data/
+node_modules/
+*.log
+*.apk
+*.idsig
+*.ipa
+*.keystore
+android/build/
+ios/theos/.theos/
+ios/theos/packages/
+.DS_Store
+Thumbs.db
+.xmake/
